@@ -40,6 +40,36 @@ const majorIndianCities = [
 ];
 
 const pageSize = 12;
+const directoryRequestTimeout = 30000;
+const catalogRequests = new Map();
+
+const getCatalogRequest = (resource, params = {}) => {
+  const key = JSON.stringify([resource, params]);
+  if (!catalogRequests.has(key)) {
+    const request = api.get(resource, { params, timeout: directoryRequestTimeout })
+      .finally(() => catalogRequests.delete(key));
+    catalogRequests.set(key, request);
+  }
+  return catalogRequests.get(key);
+};
+
+const getDirectoryErrorMessage = (requestError) => {
+  if (requestError.code === "ECONNABORTED" || requestError.code === "ETIMEDOUT") {
+    return "The care directory is taking longer than expected. Please try again.";
+  }
+  return requestError.response?.data?.message || "The care directory could not be loaded. Check your connection and try again.";
+};
+
+const filterKey = (filters = {}) => JSON.stringify([
+  filters.city?.trim() || "",
+  filters.specialization || "",
+]);
+
+const scrollToDoctors = () => {
+  window.requestAnimationFrame(() => {
+    document.getElementById("doctors")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+};
 
 const fetchCatalog = async (filters = {}) => {
   const clinicParams = {};
@@ -50,8 +80,8 @@ const fetchCatalog = async (filters = {}) => {
   }
   if (filters.specialization) doctorParams.specialization = filters.specialization;
   const [clinicResponse, doctorResponse] = await Promise.all([
-    api.get("/clinics", { params: clinicParams }),
-    api.get("/doctors", { params: doctorParams }),
+    getCatalogRequest("/clinics", clinicParams),
+    getCatalogRequest("/doctors", doctorParams),
   ]);
   return {
     clinics: clinicResponse.data.clinics || [],
@@ -78,6 +108,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const cityInputRef = useRef(null);
   const cityContainerRef = useRef(null);
+  const lastLoadedFilters = useRef(null);
 
   const citySuggestions = useMemo(() => {
     const optionsByValue = new Map(
@@ -109,6 +140,12 @@ export default function Home() {
   }, [networkClinics]);
 
   const loadCatalog = async (filters = {}) => {
+    const requestedFilters = filterKey(filters);
+    if (lastLoadedFilters.current === requestedFilters) {
+      scrollToDoctors();
+      return;
+    }
+
     setSearching(true);
     setClinicLimit(pageSize);
     setDoctorLimit(pageSize);
@@ -117,6 +154,8 @@ export default function Home() {
       const { clinics: clinicResults, doctors: doctorResults } = await fetchCatalog(filters);
       setClinics(clinicResults);
       setDoctors(doctorResults);
+      lastLoadedFilters.current = requestedFilters;
+      scrollToDoctors();
       if (!filters.city && !filters.specialization) {
         setNetworkClinics(clinicResults);
         setLiveCities([...new Set(clinicResults.map((clinic) => clinic.city).filter(Boolean))]);
@@ -127,7 +166,7 @@ export default function Home() {
         });
       }
     } catch (requestError) {
-      setError(requestError.response?.data?.message || "The care directory could not be loaded. Check your connection and try again.");
+      setError(getDirectoryErrorMessage(requestError));
     } finally {
       setLoading(false);
       setSearching(false);
@@ -142,6 +181,7 @@ export default function Home() {
         if (!active) return;
         setClinics(clinicResults);
         setDoctors(doctorResults);
+        lastLoadedFilters.current = filterKey();
         setNetworkClinics(clinicResults);
         setLiveCities([...new Set(clinicResults.map((clinic) => clinic.city).filter(Boolean))]);
         setNetworkStats({
@@ -151,19 +191,19 @@ export default function Home() {
         });
       } catch (requestError) {
         if (active) {
-          setError(requestError.response?.data?.message || "The care directory could not be loaded. Check your connection and try again.");
+          setError(getDirectoryErrorMessage(requestError));
         }
       } finally {
         if (active) setLoading(false);
       }
     };
     loadInitialCatalog();
-    api.get("/clinics/specializations")
+    getCatalogRequest("/clinics/specializations")
       .then(({ data }) => {
         if (active) setSpecializations(data.specializations || []);
       })
-      .catch(() => {
-        if (active) setSpecializations([]);
+      .catch((requestError) => {
+        if (active) setError(getDirectoryErrorMessage(requestError));
       });
     return () => { active = false; };
   }, []);
@@ -354,7 +394,6 @@ export default function Home() {
             title="Hospitals in the network"
             description={`${clinics.length} approved facilities${city ? ` in ${city}` : ""}.`}
           />
-          {error && <div role="alert" className="mb-5 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</div>}
           {loading ? (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[1, 2, 3].map((item) => <div key={item} className="h-[350px] animate-pulse border border-slate-200 bg-white"><div className="h-48 bg-slate-100" /><div className="space-y-3 p-5"><div className="h-4 w-2/3 bg-slate-100" /><div className="h-3 w-1/2 bg-slate-100" /></div></div>)}</div>
           ) : visibleClinics.length ? (
@@ -397,6 +436,7 @@ export default function Home() {
             title="Book a doctor"
             description={`${doctors.length} available specialists${city ? ` in ${city}` : ""}.`}
           />
+          {error && <div role="alert" className="mb-5 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{error}</div>}
           {loading ? <Spinner label="Loading available doctors" /> : visibleDoctors.length ? (
             <>
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
