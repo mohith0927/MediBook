@@ -21,7 +21,8 @@ const listDoctors = async (req, res, next) => {
 
     const doctors = await Doctor.find(filter)
       .populate("userId", "name email")
-      .populate("clinicId", "name city address imageUrl logoUrl");
+      .populate("clinicId", "name city address imageUrl logoUrl")
+      .sort({ createdAt: -1 });
 
     res.status(200).json({ success: true, doctors });
   } catch (error) {

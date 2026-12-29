@@ -25,7 +25,9 @@ const listClinics = async (req, res, next) => {
       ];
     }
 
-    const clinics = await Clinic.find(filter).select("-rejectionReason");
+    const clinics = await Clinic.find(filter)
+      .select("-rejectionReason")
+      .sort({ createdAt: -1 });
     const doctorCounts = await Doctor.aggregate([
       {
         $match: {

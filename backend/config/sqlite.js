@@ -36,7 +36,7 @@ const initializeSQLite = () => {
         db.run(
           `CREATE TABLE IF NOT EXISTS clinic_services (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            clinic_id INTEGER NOT NULL,
+            clinic_id TEXT NOT NULL,
             service_name TEXT NOT NULL
           )`
         );

@@ -22,6 +22,9 @@ const errorHandler = (err, req, res, next) => {
   } else if (err.code === "LIMIT_FILE_SIZE") {
     statusCode = 400;
     message = "Uploaded file must be 5 MB or smaller";
+  } else if (err.code === "LIMIT_UNEXPECTED_FILE") {
+    statusCode = 400;
+    message = "Unexpected file field";
   }
 
   res.status(statusCode).json({

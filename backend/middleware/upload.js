@@ -23,8 +23,13 @@ const storage = multer.diskStorage({
 const fileFilter = (req, file, callback) => {
   const extension = path.extname(file.originalname).toLowerCase();
   const allowedExtensions = [".pdf", ".jpg", ".jpeg", ".png"];
+  const allowedMimeTypes = ["application/pdf", "image/jpeg", "image/png"];
 
   if (!allowedExtensions.includes(extension)) {
+    return callback(new ApiError(400, "Only PDF, JPG, JPEG, and PNG files are allowed"));
+  }
+
+  if (!allowedMimeTypes.includes(file.mimetype)) {
     return callback(new ApiError(400, "Only PDF, JPG, JPEG, and PNG files are allowed"));
   }
 
